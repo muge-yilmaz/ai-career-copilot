@@ -69,6 +69,7 @@ export function InterviewSimulator({
   const [isSpeaking, setIsSpeaking] = useState(false);
   const recognitionRef = useRef<any>(null);
   const transcriptRef = useRef("");
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -134,7 +135,6 @@ export function InterviewSimulator({
     setIsEvaluating(true);
 
     try {
-      // 1. Mülakatı Kaydet
       if (sessionId) {
         const saveRes = await fetch("/api/interview", {
           method: "POST",
@@ -152,7 +152,6 @@ export function InterviewSimulator({
         void invalidateDashboard(queryClient);
       }
 
-      // 2. Değerlendirme Al
       const evalRes = await fetch("/api/interview/evaluate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -221,7 +220,30 @@ export function InterviewSimulator({
       setIsListening(false);
     };
 
-    recognition.onerror = () => setIsListening(false);
+    recognition.onerror = (event: any) => {
+      setIsListening(false);
+
+      if(event.error === "aborted" || event.error === "no speech") {
+        return;
+      }
+
+      if(event.error === "not-allowed" || event.error === "service-not-allowed") {
+
+      toast.add({
+        type: "error",
+        title: "Microphone permission needed",
+        description: "Allow microphone access in the browser, then press Mic again. You can still type your answer.",
+        });
+        return;
+      }
+
+      toast.add({
+        type: "error",
+        title: "Could not hear you",
+        description: "Speech recognition stopped. Press Mic to try again, or type your answer.",
+      });
+    };
+      
 
     recognitionRef.current = recognition;
     setIsListening(true);
@@ -243,18 +265,43 @@ export function InterviewSimulator({
     const clean = text.replace(/\[SESSION_ID:.*?\]/, "").trim();
     if (!clean || !window.speechSynthesis) return;
 
+    const previous = utteranceRef.current;
+    if(previous) {
+      previous.onend = null;
+      previous.onerror = null;
+      previous.onstart = null;
+    }
+    utteranceRef.current = null;
     window.speechSynthesis.cancel();
 
     const utterance = new SpeechSynthesisUtterance(clean);
+    utteranceRef.current = utterance;
     utterance.lang = "en-US";
-    utterance.onstart = () => setIsSpeaking(true);
-    utterance.onend = () => {
+
+    const finishSpeaking = (shouldListen: boolean) => {
+      if(utteranceRef.current !== utterance) return;
+      utteranceRef.current = null;
       setIsSpeaking(false);
-      startListening();
+      if(shouldListen) startListening();
     };
-    utterance.onerror = () => setIsSpeaking(false);
+
+    utterance.onstart = () => setIsSpeaking(true);
+    utterance.onend = () => finishSpeaking(true);
+    utterance.onerror = () => finishSpeaking(false);
     setIsSpeaking(true);
-    window.speechSynthesis.speak(utterance);
+
+    window.setTimeout(() => {
+      if(utteranceRef.current !== utterance) return;
+      window.speechSynthesis.speak(utterance);
+      const keepAlive = window.setInterval(() => {
+        if(utteranceRef.current !== utterance || !window.speechSynthesis.speaking) {
+          window.clearInterval(keepAlive);
+          return;
+        }
+        window.speechSynthesis.pause();
+        window.speechSynthesis.resume();
+      }, 10000);
+    }, 50);
   };
 
   const sendMessage = async (text: string) => {
@@ -565,6 +612,13 @@ export function InterviewSimulator({
                 <button
                   type="button"
                   onClick={() => {
+                    const current = utteranceRef.current;
+                    if(current) {
+                      current.onend = null;
+                      current.onerror = null;
+                      current.onstart = null;
+                    }
+                    utteranceRef.current = null;
                     window.speechSynthesis.cancel();
                     setIsSpeaking(false);
                   }}
