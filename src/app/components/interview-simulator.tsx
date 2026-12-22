@@ -552,6 +552,18 @@ export function InterviewSimulator({
               >
                 {isListening ? "Stop" : "Mic"}
               </button>
+              {isSpeaking && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.speechSynthesis.cancel();
+                    setIsSpeaking(false);
+                  }}
+                  className="min-h-11 shrink-0 py-2 px-4 border rounded-md text-sm font-medium"
+                >
+                  Stop voice
+                </button>
+              )}
             </form>
           )}
         </div>
