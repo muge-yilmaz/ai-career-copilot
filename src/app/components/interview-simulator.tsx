@@ -66,6 +66,7 @@ export function InterviewSimulator({
   const [resumeError, setResumeError] = useState<string | null>(null);
   const [resumed, setResumed] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const recognitionRef = useRef<any>(null);
   const transcriptRef = useRef("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -191,6 +192,8 @@ export function InterviewSimulator({
       (window as any).SpeechRecognition ||
       (window as any).webkitSpeechRecognition;
 
+      if (isSpeaking || isLoading) return;
+
     if (!SpeechRecognition) {
       toast.add({
         type: "error",
@@ -215,7 +218,7 @@ export function InterviewSimulator({
       const transcript = Array.from(event.results)
         .map((result: any) => result[0].transcript)
         .join(" ");
-        transcriptRef.current = transcript;
+      transcriptRef.current = transcript;
       setInput(transcript);
     };
 
@@ -234,18 +237,22 @@ export function InterviewSimulator({
   const speakReply = (text: string) => {
     const clean = text.replace(/\[SESSION_ID:.*?\]/, "").trim();
     if (!clean || !window.speechSynthesis) return;
-  
+
     window.speechSynthesis.cancel();
 
     const utterance = new SpeechSynthesisUtterance(clean);
     utterance.lang = "en-US";
+    utterance.onstart = () => setIsSpeaking(true);
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    setIsSpeaking(true);
     window.speechSynthesis.speak(utterance);
   };
 
-const sendMessage = async (text: string) => {
-  if(!text.trim() || isLoading || isCompleted) return;
+  const sendMessage = async (text: string) => {
+    if (!text.trim() || isLoading || isCompleted) return;
 
-  const userText = text;
+    const userText = text;
     setInput("");
 
     const userMsg: Message = {
@@ -333,7 +340,7 @@ const sendMessage = async (text: string) => {
     } finally {
       setIsLoading(false);
     }
-}
+  };
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -532,7 +539,7 @@ const sendMessage = async (text: string) => {
               <button
                 type="button"
                 onClick={toggleListening}
-                disabled={isLoading}
+                disabled={isLoading || isSpeaking}
                 className="min-h-11 shrink-0 py-2 px-4 border rounded-md text-sm font-medium"
               >
                 {isListening ? "Stop" : "Mic"}
