@@ -70,6 +70,8 @@ export function InterviewSimulator({
   const recognitionRef = useRef<any>(null);
   const transcriptRef = useRef("");
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const speakTimeoutRef = useRef<number | null>(null);
+  const keepAliveRef = useRef<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -132,6 +134,34 @@ export function InterviewSimulator({
   const handleEndInterview = async () => {
     if (isLoading || isEvaluating) return;
 
+    if (speakTimeoutRef.current !== null) {
+      window.clearTimeout(speakTimeoutRef.current);
+      speakTimeoutRef.current = null;
+    }
+    if (keepAliveRef.current !== null) {
+      window.clearInterval(keepAliveRef.current);
+      keepAliveRef.current = null;
+    }
+
+    const currentUtterance = utteranceRef.current;
+    if (currentUtterance) {
+      currentUtterance.onend = null;
+      currentUtterance.onerror = null;
+      currentUtterance.onstart = null;
+    }
+    utteranceRef.current = null;
+    window.speechSynthesis.pause();
+    window.speechSynthesis.cancel();
+    setIsSpeaking(false);
+
+    const recognition = recognitionRef.current;
+    if (recognition) {
+      recognition.onresult = null;
+      recognition.onend = null;
+      recognition.onerror = null;
+      recognition.stop();
+    }
+    setIsListening(false);
     setIsEvaluating(true);
 
     try {
@@ -223,16 +253,19 @@ export function InterviewSimulator({
     recognition.onerror = (event: any) => {
       setIsListening(false);
 
-      if(event.error === "aborted" || event.error === "no speech") {
+      if (event.error === "aborted" || event.error === "no-speech") {
         return;
       }
 
-      if(event.error === "not-allowed" || event.error === "service-not-allowed") {
-
-      toast.add({
-        type: "error",
-        title: "Microphone permission needed",
-        description: "Allow microphone access in the browser, then press Mic again. You can still type your answer.",
+      if (
+        event.error === "not-allowed" ||
+        event.error === "service-not-allowed"
+      ) {
+        toast.add({
+          type: "error",
+          title: "Microphone permission needed",
+          description:
+            "Allow microphone access in the browser, then press Mic again. You can still type your answer.",
         });
         return;
       }
@@ -240,10 +273,10 @@ export function InterviewSimulator({
       toast.add({
         type: "error",
         title: "Could not hear you",
-        description: "Speech recognition stopped. Press Mic to try again, or type your answer.",
+        description:
+          "Speech recognition stopped. Press Mic to try again, or type your answer.",
       });
     };
-      
 
     recognitionRef.current = recognition;
     setIsListening(true);
@@ -266,7 +299,7 @@ export function InterviewSimulator({
     if (!clean || !window.speechSynthesis) return;
 
     const previous = utteranceRef.current;
-    if(previous) {
+    if (previous) {
       previous.onend = null;
       previous.onerror = null;
       previous.onstart = null;
@@ -279,10 +312,10 @@ export function InterviewSimulator({
     utterance.lang = "en-US";
 
     const finishSpeaking = (shouldListen: boolean) => {
-      if(utteranceRef.current !== utterance) return;
+      if (utteranceRef.current !== utterance) return;
       utteranceRef.current = null;
       setIsSpeaking(false);
-      if(shouldListen) startListening();
+      if (shouldListen) startListening();
     };
 
     utterance.onstart = () => setIsSpeaking(true);
@@ -290,12 +323,18 @@ export function InterviewSimulator({
     utterance.onerror = () => finishSpeaking(false);
     setIsSpeaking(true);
 
-    window.setTimeout(() => {
-      if(utteranceRef.current !== utterance) return;
+    speakTimeoutRef.current = window.setTimeout(() => {
+      if (utteranceRef.current !== utterance) return;
       window.speechSynthesis.speak(utterance);
-      const keepAlive = window.setInterval(() => {
-        if(utteranceRef.current !== utterance || !window.speechSynthesis.speaking) {
-          window.clearInterval(keepAlive);
+      keepAliveRef.current = window.setInterval(() => {
+        if (
+          utteranceRef.current !== utterance ||
+          !window.speechSynthesis.speaking
+        ) {
+          if (keepAliveRef.current !== null) {
+            window.clearInterval(keepAliveRef.current);
+            keepAliveRef.current = null;
+          }
           return;
         }
         window.speechSynthesis.pause();
@@ -308,9 +347,9 @@ export function InterviewSimulator({
     if (!text.trim() || isLoading || isCompleted) return;
 
     const userText = text;
-    if(isListening) {
+    if (isListening) {
       const recognition = recognitionRef.current;
-      if(recognition) {
+      if (recognition) {
         recognition.onresult = null;
         recognition.stop();
       }
@@ -613,7 +652,7 @@ export function InterviewSimulator({
                   type="button"
                   onClick={() => {
                     const current = utteranceRef.current;
-                    if(current) {
+                    if (current) {
                       current.onend = null;
                       current.onerror = null;
                       current.onstart = null;
