@@ -187,12 +187,12 @@ export function InterviewSimulator({
     }
   };
 
-  const toggleListening = () => {
+  const startListening = () => {
+    if (isLoading || isCompleted || isListening) return;
+
     const SpeechRecognition =
       (window as any).SpeechRecognition ||
       (window as any).webkitSpeechRecognition;
-
-      if (isSpeaking || isLoading) return;
 
     if (!SpeechRecognition) {
       toast.add({
@@ -201,11 +201,6 @@ export function InterviewSimulator({
         description:
           "This browser cannot turn speech into text. Please try Chrome with the latest version. If you are using the text input instead.",
       });
-      return;
-    }
-
-    if (isListening) {
-      recognitionRef.current?.stop();
       return;
     }
 
@@ -234,6 +229,16 @@ export function InterviewSimulator({
     recognition.start();
   };
 
+  const toggleListening = () => {
+    if (isSpeaking || isLoading) return;
+
+    if (isListening) {
+      recognitionRef.current?.stop();
+      return;
+    }
+    startListening();
+  };
+
   const speakReply = (text: string) => {
     const clean = text.replace(/\[SESSION_ID:.*?\]/, "").trim();
     if (!clean || !window.speechSynthesis) return;
@@ -245,7 +250,7 @@ export function InterviewSimulator({
     utterance.onstart = () => setIsSpeaking(true);
     utterance.onend = () => {
       setIsSpeaking(false);
-      toggleListening();
+      startListening();
     };
     utterance.onerror = () => setIsSpeaking(false);
     setIsSpeaking(true);
