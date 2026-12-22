@@ -67,6 +67,7 @@ export function InterviewSimulator({
   const [resumed, setResumed] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<any>(null);
+  const transcriptRef = useRef("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -208,20 +209,25 @@ export function InterviewSimulator({
     const recognition = new SpeechRecognition();
     recognition.lang = "en-US";
     recognition.interimResults = true;
-    recognition.continuous = false;
+    recognition.continuous = true;
 
     recognition.onresult = (event: any) => {
       const transcript = Array.from(event.results)
         .map((result: any) => result[0].transcript)
         .join(" ");
+        transcriptRef.current = transcript;
       setInput(transcript);
     };
 
-    recognition.onend = () => setIsListening(false);
+    recognition.onend = () => {
+      setIsListening(false);
+    };
+
     recognition.onerror = () => setIsListening(false);
 
     recognitionRef.current = recognition;
     setIsListening(true);
+    transcriptRef.current = "";
     recognition.start();
   };
 
@@ -236,11 +242,10 @@ export function InterviewSimulator({
     window.speechSynthesis.speak(utterance);
   };
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim() || isLoading || isCompleted) return;
+const sendMessage = async (text: string) => {
+  if(!text.trim() || isLoading || isCompleted) return;
 
-    const userText = input;
+  const userText = text;
     setInput("");
 
     const userMsg: Message = {
@@ -328,6 +333,11 @@ export function InterviewSimulator({
     } finally {
       setIsLoading(false);
     }
+}
+
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    void sendMessage(input);
   };
 
   return (
