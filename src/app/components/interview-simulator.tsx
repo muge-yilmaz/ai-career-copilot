@@ -261,6 +261,15 @@ export function InterviewSimulator({
     if (!text.trim() || isLoading || isCompleted) return;
 
     const userText = text;
+    if(isListening) {
+      const recognition = recognitionRef.current;
+      if(recognition) {
+        recognition.onresult = null;
+        recognition.stop();
+      }
+      setIsListening(false);
+    }
+
     setInput("");
 
     const userMsg: Message = {
