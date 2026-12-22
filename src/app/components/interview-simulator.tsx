@@ -243,7 +243,10 @@ export function InterviewSimulator({
     const utterance = new SpeechSynthesisUtterance(clean);
     utterance.lang = "en-US";
     utterance.onstart = () => setIsSpeaking(true);
-    utterance.onend = () => setIsSpeaking(false);
+    utterance.onend = () => {
+      setIsSpeaking(false);
+      toggleListening();
+    };
     utterance.onerror = () => setIsSpeaking(false);
     setIsSpeaking(true);
     window.speechSynthesis.speak(utterance);
